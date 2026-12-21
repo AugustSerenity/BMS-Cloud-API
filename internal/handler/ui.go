@@ -24,9 +24,10 @@ func mountUI(mux *http.ServeMux, c *cache.Cache) {
 	sandbox := New(service.New(testCache))
 	testDebug := http.NewServeMux()
 	registerDebug(testDebug, testCache)
-	mux.Handle("GET /sandbox/", http.StripPrefix("/sandbox", testDebug))
+	mux.Handle("/sandbox/", http.StripPrefix("/sandbox", testDebug))
 	mux.Handle("/test/", http.StripPrefix("/test", sandbox))
 	// Чтение реального состояния без добавления записей в журнал шлюза.
 	live := newAPI(service.New(c))
+	live.preview = true
 	mux.Handle("GET /live/", http.StripPrefix("/live", live.mux))
 }

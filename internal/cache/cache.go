@@ -25,6 +25,10 @@ type entry struct {
 // Cache хранит неизменяемые копии пакетов в порядке приёма.
 // Общий лимит защищает память при большом числе серийных номеров.
 type Cache struct {
+	recall   model.RecallOptions
+	jobs     []Job
+	reports  []FileStatus
+	seq      uint64
 	mu       sync.RWMutex
 	entries  []entry
 	size     int
@@ -116,4 +120,15 @@ func (c *Cache) Requests() []model.Request {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return append([]model.Request{}, c.requests...)
+}
+
+func (c *Cache) Recall() model.RecallOptions {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.recall
+}
+func (c *Cache) SetRecall(opt model.RecallOptions) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.recall = opt
 }

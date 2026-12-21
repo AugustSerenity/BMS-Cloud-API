@@ -10,7 +10,7 @@
 <body>
 <header><div class="wrap bar">
 <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#52e1bd"/><path d="M5 19h6l4-10 6 18 4-10h6" fill="none" stroke="#102737" stroke-width="2.7" stroke-linejoin="round"/></svg>
-<strong>BMS <span>Cloud API</span></strong>
+<strong>BMS <span>Cloud API · 0.2.1</span></strong>
 <div class="spacer"></div><span id="state" role="status">Подключение…</span>
 </div></header>
 <main class="wrap">
@@ -18,11 +18,43 @@
 <div id="warning" role="alert" hidden></div>
 <div id="metrics"></div>
 <nav id="tabs" aria-label="Разделы"></nav>
+<section id="tasks" hidden>
+<div class="bar tools"><h2>Задания шлюза</h2><label>Шлюз <select id="target"></select></label><div class="spacer"></div><button id="exportJobs">Скачать журнал JSON</button></div>
+<p id="sourceNote"></p>
+<details id="compat">
+<summary>Формат ответа GET /calldata <span id="activeFormat"></span></summary>
+<p>Применяется ко всем шлюзам выбранного кеша до перезапуска. Меняйте по одному параметру. «Один» выдаёт первое активное задание до его подтверждения или отмены.</p>
+<div class="opts">
+<label>Content-Type<select id="no_charset"><option value="0">application/json; charset=utf-8</option><option value="1">application/json</option></select></label>
+<label>Конец тела<select id="no_lf"><option value="0">С LF</option><option value="1">Без LF</option></select></label>
+<label>JSON<select id="pretty"><option value="0">Компактный</option><option value="1">С отступами</option></select></label>
+<label>Интервалы<select id="first_only"><option value="0">Все</option><option value="1">Один</option></select></label>
+</div>
+<div class="bar"><button class="primary" id="applyFormat">Применить</button><button id="defaults">Вернуть формат 0.2.0</button><span id="formatMsg" role="status"></span></div>
+</details>
+<div class="jobgrid">
+<div><h3>Повторная передача измерений</h3>
+<p>Шлюз получит интервал при следующем GET /calldata. Введите время по часам BMS.</p>
+<div class="bar"><label>С <input type="datetime-local" id="start" step="1"></label>
+<label>По <input type="datetime-local" id="end" step="1"></label></div>
+<button class="primary" id="queue">Запросить архив</button></div>
+<div><h3>Проверка GET /downfile</h3>
+<p>Следующий принятый пакет /realdata получит HTTP 426 один раз. Сервер вернёт пустой список файлов. Прошивка и конфигурация не передаются.</p>
+<button id="probe">Запланировать HTTP 426</button></div>
+</div>
+<p role="status" id="jobMessage"></p>
+<h3>Очередь и история</h3>
+<p>Счётчик учитывает все пакеты с временем измерения в интервале после его выдачи, включая повторы. DELETE подтверждает обработку задания, но не полноту архива.</p>
+<div class="scroll"><table><thead><tr><th>Задание</th><th>Интервал BMS</th><th>Состояние</th><th>Пакеты</th><th>Обновлено</th><th>Источник HTTP</th><th></th></tr></thead><tbody id="jobRows"></tbody></table></div>
+<p id="jobEmpty">Заданий пока нет.</p>
+<h3>Уведомления PUT /downfile</h3>
+<div id="reports"></div>
+</section>
 <section id="viewer">
 <div class="bar tools"><a id="raw" target="_blank" rel="noopener"></a><div class="spacer"></div>
 <label id="errors"><input id="onlyErrors" type="checkbox"> Только ошибки</label>
 <input id="search" type="search" placeholder="Поиск по таблице" aria-label="Поиск по таблице">
-<button id="json">JSON</button></div>
+<button id="download">Скачать</button><button id="json">JSON</button></div>
 <div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
 <div id="empty" hidden></div>
 <div class="bar foot"><span id="count"></span><div class="spacer"></div><button id="prev">←</button><button id="next">→</button></div>
@@ -40,5 +72,5 @@
 </section>
 <footer>Данные хранятся в памяти до остановки сервера. Время журнала указано по часам браузера.</footer>
 </main>
-<dialog id="detail"><div class="bar"><b id="detailTitle"></b><div class="spacer"></div><button id="copy">Копировать</button><button id="close" aria-label="Закрыть">✕</button></div><p id="meta"></p><pre id="payload"></pre><details id="original"><summary>Исходная запись</summary><pre id="source"></pre></details></dialog>
+<dialog id="detail"><div class="bar"><b id="detailTitle"></b><div class="spacer"></div><button id="copy">Копировать</button><button id="close" aria-label="Закрыть">✕</button></div><p id="meta"></p><div id="parts" class="bar" hidden></div><p id="partInfo" hidden></p><pre id="payload"></pre><details id="original"><summary>Исходная запись</summary><pre id="source"></pre></details></dialog>
 </body></html>

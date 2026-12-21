@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -36,28 +37,21 @@ func fail(w http.ResponseWriter, code int, reason string) {
 }
 
 type API struct {
-	svc *service.Service
-	mux *http.ServeMux
+	preview bool
+	svc     *service.Service
+	mux     *http.ServeMux
 }
 
 func New(s *service.Service) http.Handler { return newAPI(s) }
 func newAPI(s *service.Service) *API {
-	a := &API{s, http.NewServeMux()}
+	a := &API{svc: s, mux: http.NewServeMux()}
 	a.mux.HandleFunc("POST /gateway", accept(s.Register))
 	a.mux.HandleFunc("GET /gateway/{sn}", a.get(cache.Gateways))
 	a.mux.HandleFunc("POST /device/{sn}", acceptDevices(s.Devices))
 	a.mux.HandleFunc("GET /device/{sn}", a.get(cache.Devices))
-	a.mux.HandleFunc("POST /realdata/{sn}", accept(s.Data))
+	a.mux.HandleFunc("POST /realdata/{sn}", a.measurement)
 	a.mux.HandleFunc("POST /alarmdata/{sn}", accept(s.Alarms))
-	for _, path := range []string{"GET /calldata/{sn}", "GET /downfile/{sn}"} {
-		a.mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-			if valid(w, r) {
-				reply(w, 200, map[string][]string{"node": {}})
-			}
-		})
-	}
-	a.mux.HandleFunc("DELETE /calldata/{sn}", stub(204))
-	a.mux.HandleFunc("PUT /downfile/{sn}", stub(201))
+	a.queueRoutes()
 	return a
 }
 
@@ -140,21 +134,12 @@ func receive(store func(string, []byte) error, repair func([]byte) []byte) http.
 	}
 }
 
-func stub(code int) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !valid(w, r) {
-			return
-		}
-		b, _ := io.ReadAll(r.Body)
-		if len(b) > 0 && !json.Valid(b) {
-			fail(w, 406, "invalid JSON")
-			return
-		}
-		w.WriteHeader(code)
-	}
-}
-
 type response struct {
+	preview  []byte
+	size     int
+	head     bool
+	recall   *model.RecallOptions
+	measured string
 	http.ResponseWriter
 	code   int
 	reason string
@@ -164,12 +149,28 @@ func (w *response) WriteHeader(code int) { w.code = code; w.ResponseWriter.Write
 
 // Ограничиваем и исходный пакет, и результат распаковки.
 func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
-	w := &response{ResponseWriter: out, code: 200}
+	w := &response{ResponseWriter: out, code: 200, head: r.Method == http.MethodHead}
 	rec := model.Request{At: time.Now(), Remote: r.RemoteAddr, Method: r.Method, Path: r.URL.EscapedPath(), ContentType: r.Header.Get("Content-Type"), Encoding: r.Header.Get("Content-Encoding")}
 	defer func() {
+		rec.RequestHeaders = logHeaders(r.Header)
+		if r.Host != "" {
+			rec.RequestHeaders["Host"] = []string{r.Host}
+		}
+		if r.ContentLength > 0 {
+			rec.RequestHeaders["Content-Length"] = []string{strconv.FormatInt(r.ContentLength, 10)}
+		}
+		if len(r.TransferEncoding) > 0 {
+			rec.RequestHeaders["Transfer-Encoding"] = r.TransferEncoding
+		}
+		rec.ResponseHeaders = logHeaders(w.Header())
+		rec.ResponseBytes = w.size
+		rec.ResponseBody = string(w.preview)
+		rec.ResponseTruncated = w.size > len(w.preview)
+		rec.Recall = w.recall
 		rec.Status = w.code
+		rec.Measured = w.measured
 		rec.Error = w.reason
-		if rec.Error == "" && w.code >= 400 {
+		if rec.Error == "" && w.code >= 400 && w.code != 426 {
 			rec.Error = http.StatusText(w.code)
 		}
 		rec.DurationMS = time.Since(rec.At).Milliseconds()
@@ -177,6 +178,7 @@ func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		slog.Info("Запрос BMS", "peer", rec.Remote, "method", rec.Method, "path", rec.Path, "status", rec.Status, "ms", rec.DurationMS)
 	}()
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	rec.Wire = len(raw)
 	preview := raw
 	if len(preview) > maxPreview {
 		preview = preview[:maxPreview]
@@ -230,6 +232,7 @@ func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		fail(w, 415, "use JSON")
 		return
 	}
+	rec.Plain = len(raw)
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	a.mux.ServeHTTP(w, r)
 }
@@ -243,6 +246,8 @@ func Debug(c *cache.Cache) http.Handler {
 }
 
 func registerDebug(mux *http.ServeMux, c *cache.Cache) {
+	registerJobs(mux, c)
+	registerRecall(mux, c)
 	for _, kind := range []cache.Kind{cache.Gateways, cache.Devices, cache.RealData, cache.Alarms} {
 		mux.HandleFunc("GET /debug/"+string(kind), func(w http.ResponseWriter, r *http.Request) { reply(w, 200, c.Snapshot(kind)) })
 	}

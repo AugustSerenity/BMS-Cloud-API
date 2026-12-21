@@ -42,9 +42,9 @@ func TestPanel(t *testing.T) {
 		{"POST", "/realdata/G1", data, 201, ""},
 		{"POST", "/alarmdata/G1", alarm, 201, ""},
 		{"GET", "/calldata/G1", "", 200, "node"},
-		{"DELETE", "/calldata/G1", "{}", 204, ""},
+		{"DELETE", "/calldata/G1", `{"node":[]}`, 204, ""},
 		{"GET", "/downfile/G1", "", 200, "node"},
-		{"PUT", "/downfile/G1", "{}", 201, ""},
+		{"PUT", "/downfile/G1", `{"node":[{"status":1}]}`, 201, ""},
 	} {
 		check(panel, tc.m, "/test"+tc.path, tc.body, tc.status, tc.want)
 	}

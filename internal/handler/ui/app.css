@@ -60,3 +60,28 @@ summary{cursor:pointer;color:var(--teal)}
 @media(max-width:800px){#metrics{grid-template-columns:1fr 1fr;gap:8px}#metrics button{padding:11px}h1{width:100%;font-size:23px}.workspace{grid-template-columns:1fr}aside{display:flex;overflow:auto}aside button{width:auto}.editor{padding:14px}.tools{gap:8px}input{max-width:55vw}.bar{gap:8px}#state{font-size:11px}}
 select{font:inherit;border:1px solid #bdd6ce;border-radius:7px;padding:8px 11px;background:#e6f7f1;color:#006756}
 select.testMode{background:#fff0d6;color:#894d00;border-color:#e6c696}
+#tasks{padding:20px}
+#tasks .tools{padding:0 0 12px}
+#tasks h2{margin:0}
+#tasks p{color:var(--muted);max-width:90ch;margin:8px 0 15px}
+#tasks #jobMessage{color:var(--teal);font-weight:600}
+#tasks #jobMessage.red{color:#ae261e}
+.jobgrid{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.jobgrid>div{background:#f5f8fa;border:1px solid var(--line);border-radius:8px;padding:15px}
+.jobgrid h3{margin:0}
+.jobgrid .bar{margin-bottom:15px}
+#reports{overflow-wrap:anywhere}
+#tasks td,#tasks th{padding:10px}
+#tasks button{white-space:normal}
+#viewer td:last-child,#viewer th:last-child{position:sticky;right:0;background:white;box-shadow:-1px 0 0 var(--line)}
+#viewer th:last-child{z-index:2;background:#f4f7fa}
+@media(max-width:950px){.jobgrid{grid-template-columns:1fr}#tasks{padding:13px}}
+#compat{margin:0 0 16px;padding:14px;border:1px solid #bdd6ce;background:#f4fcfa;border-radius:9px}
+#compat summary{font-weight:650;cursor:pointer;color:#006756}
+#activeFormat{display:inline-block;font-size:12px;font-weight:400;margin-left:12px;color:#395764}
+.opts{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 18px}
+.opts label{display:grid;gap:5px;flex:auto;font-weight:600}
+.opts select{background:white;color:#163146;max-width:100%;font-weight:400}
+#parts{flex-wrap:wrap}#parts[hidden]{display:none}
+#parts .on{background:#007665;color:white}
+#partInfo,#formatMsg{font-size:13px;color:#426054;overflow-wrap:anywhere}

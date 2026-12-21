@@ -1,1 +1,189 @@
 package handler
+
+import (
+	"bytes"
+	"compress/flate"
+	"compress/zlib"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"bms-cloud-api/internal/cache"
+	"bms-cloud-api/internal/model"
+	"bms-cloud-api/internal/service"
+)
+
+const maxBody = 1 << 20
+const maxPreview = 64 << 10
+
+func reply(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Warn("Ошибка отправки ответа", "error", err)
+	}
+}
+func fail(w http.ResponseWriter, code int, reason string) {
+	reply(w, code, map[string]string{"error": reason})
+}
+
+type API struct {
+	svc *service.Service
+	mux *http.ServeMux
+}
+
+func New(s *service.Service) http.Handler {
+	a := &API{s, http.NewServeMux()}
+	a.mux.HandleFunc("POST /gateway", accept(s.Register))
+	a.mux.HandleFunc("GET /gateway/{sn}", a.get(cache.Gateways))
+	a.mux.HandleFunc("POST /device/{sn}", accept(s.Devices))
+	a.mux.HandleFunc("GET /device/{sn}", a.get(cache.Devices))
+	a.mux.HandleFunc("POST /realdata/{sn}", accept(s.Data))
+	a.mux.HandleFunc("POST /alarmdata/{sn}", accept(s.Alarms))
+	for _, path := range []string{"GET /calldata/{sn}", "GET /downfile/{sn}"} {
+		a.mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if valid(w, r) {
+				reply(w, 200, map[string][]string{"node": {}})
+			}
+		})
+	}
+	a.mux.HandleFunc("DELETE /calldata/{sn}", stub(204))
+	a.mux.HandleFunc("PUT /downfile/{sn}", stub(201))
+	return a
+}
+
+func valid(w http.ResponseWriter, r *http.Request) bool {
+	if !service.ValidSN(r.PathValue("sn")) {
+		fail(w, 406, "invalid gateway serial number")
+		return false
+	}
+	return true
+}
+
+func (a *API) get(kind cache.Kind) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !valid(w, r) {
+			return
+		}
+		v := a.svc.Store.Latest(kind, r.PathValue("sn"))
+		if v == nil {
+			fail(w, 404, "no cached record")
+			return
+		}
+		reply(w, 200, v)
+	}
+}
+
+func accept(store func(string, []byte) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/gateway" && !valid(w, r) {
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || !utf8.Valid(body) {
+			fail(w, 406, "invalid body")
+			return
+		}
+		if err := store(r.PathValue("sn"), body); err != nil {
+			fail(w, 406, err.Error())
+			return
+		}
+		w.WriteHeader(201)
+	}
+}
+
+func stub(code int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !valid(w, r) {
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		if len(b) > 0 && !json.Valid(b) {
+			fail(w, 406, "invalid JSON")
+			return
+		}
+		w.WriteHeader(code)
+	}
+}
+
+type response struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *response) WriteHeader(code int) { w.code = code; w.ResponseWriter.WriteHeader(code) }
+
+// Ограничиваем и исходный пакет, и результат распаковки.
+func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
+	w := &response{out, 200}
+	rec := model.Request{At: time.Now(), Remote: r.RemoteAddr, Method: r.Method, Path: r.URL.EscapedPath(), ContentType: r.Header.Get("Content-Type"), Encoding: r.Header.Get("Content-Encoding")}
+	defer func() {
+		rec.Status = w.code
+		rec.DurationMS = time.Since(rec.At).Milliseconds()
+		a.svc.Store.Record(rec)
+		slog.Info("Запрос BMS", "peer", rec.Remote, "method", rec.Method, "path", rec.Path, "status", rec.Status, "ms", rec.DurationMS)
+	}()
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	preview := raw
+	if len(preview) > maxPreview {
+		preview = preview[:maxPreview]
+		rec.Truncated = true
+	}
+	if !utf8.Valid(preview) || strings.EqualFold(rec.Encoding, "deflate") {
+		rec.Base64 = true
+		rec.Body = base64.StdEncoding.EncodeToString(preview)
+	} else {
+		rec.Body = string(preview)
+	}
+	if err != nil {
+		fail(w, 400, "body read error")
+		return
+	}
+	if len(raw) > maxBody {
+		fail(w, 413, "request too large")
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(rec.Encoding)) {
+	case "", "identity":
+	case "deflate":
+		z, err := zlib.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			z = flate.NewReader(bytes.NewReader(raw))
+		}
+		defer z.Close()
+		raw, err = io.ReadAll(io.LimitReader(z, maxBody+1))
+		if len(raw) > maxBody {
+			fail(w, 413, "decoded request too large")
+			return
+		}
+		if err != nil {
+			fail(w, 406, "invalid deflate")
+			return
+		}
+	default:
+		fail(w, 415, "unsupported encoding")
+		return
+	}
+	if strings.Contains(strings.ToLower(rec.ContentType), "xml") {
+		fail(w, 415, "use JSON")
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	a.mux.ServeHTTP(w, r)
+}
+
+// Debug подключается только к отдельному серверу на loopback.
+func Debug(c *cache.Cache) http.Handler {
+	mux := http.NewServeMux()
+	for _, kind := range []cache.Kind{cache.Gateways, cache.Devices, cache.RealData, cache.Alarms} {
+		mux.HandleFunc("GET /debug/"+string(kind), func(w http.ResponseWriter, r *http.Request) { reply(w, 200, c.Snapshot(kind)) })
+	}
+	mux.HandleFunc("GET /debug/requests", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, c.Requests()) })
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
+	return mux
+}

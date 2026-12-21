@@ -1,0 +1,62 @@
+*{box-sizing:border-box}
+:root{font:14px/1.5 "Segoe UI",Arial,sans-serif;color:#142b40;background:#f3f6f9;--line:#dce4ec;--muted:#52697d;--teal:#007562}
+body,h1,h2,p{margin:0}
+[hidden]{display:none!important}
+.wrap{width:min(1360px,94%);margin:auto}
+header{background:#10273c;color:white}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header .bar{min-height:68px}
+strong{font-size:19px;letter-spacing:.2px}
+strong span{font-weight:400;color:#c5d5e4}
+.spacer{flex:1}
+#state{font-size:13px;color:#81ebd1}
+#state.off{color:#ffb5ad}
+.heading{margin:28px 0 20px}
+h1{font-size:26px;letter-spacing:-.7px}
+h2{font-size:18px;margin-bottom:7px}
+button,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #cdd9e3;border-radius:7px;padding:8px 13px}
+button{cursor:pointer;font-weight:600;white-space:nowrap}
+button:hover:not(:disabled){background:#e8f5f2;color:#006756}
+button:disabled{opacity:.42;cursor:default}
+label{color:var(--muted);display:flex;align-items:center;gap:6px}
+input[type=checkbox]{accent-color:var(--teal);width:16px;height:16px}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+#metrics button{display:grid;text-align:left;background:white;padding:16px 21px;border:1px solid var(--line);border-radius:11px;color:var(--muted);font-weight:500;gap:4px;white-space:normal}
+#metrics button:hover{border-color:var(--teal)}
+#metrics b{font-size:28px;line-height:1.2;color:#122d43;font-variant-numeric:tabular-nums}
+#metrics b.red,.red{color:#b53627}
+nav{display:flex;overflow:auto;gap:10px;margin:21px 0 13px}
+nav button,aside button{border:0;background:transparent;color:var(--muted)}
+nav button.on,aside button.on,button.primary{background:#006f61;color:white}
+section,dialog{background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 3px 8px #183d5806}
+.tools,.foot{padding:14px 19px}
+a,code,pre,textarea,.mono{font:13px/1.55 Consolas,monospace}
+a{color:var(--teal);text-underline-offset:4px}
+.scroll{overflow:auto;max-height:62vh}
+table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:12px 17px;border-bottom:1px solid #e8edf2}
+th{position:sticky;top:0;background:#f4f7fa;color:var(--muted);font-size:12px}
+td{max-width:390px;overflow:hidden;text-overflow:ellipsis}
+td button{font-size:12px;padding:4px 10px;color:var(--teal)}
+tr:hover td{background:#f2fbf9}
+.badge{font:bold 12px Consolas,monospace;display:inline-block;padding:5px 8px;border-radius:5px;background:#dff7ed;color:#006855}
+.badge.bad,#warning{background:#ffebe8;color:#a52a23}
+.badge.blue{background:#e4efff;color:#2056a4}
+#warning{padding:14px;margin-bottom:14px;border-radius:8px}
+.foot,footer,#meta,#hint,#empty{color:var(--muted);font-size:13px}
+.foot button{padding:3px 12px}
+footer{padding:18px 0 28px}
+#empty{text-align:center;padding:56px 16px}
+.workspace{display:grid;grid-template-columns:265px 1fr;border-top:1px solid var(--line)}
+aside{padding:15px;background:#f7f9fb}
+aside button{display:block;width:100%;text-align:left;font:13px Consolas,monospace;padding:12px}
+.editor{min-width:0;padding:24px}
+textarea{width:100%;height:230px;resize:vertical;margin-bottom:12px;background:#f6f9fb}
+#meta,#hint{margin:12px 0;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#10273c;color:#d9f3f6;padding:17px;border-radius:8px;max-height:56vh;overflow:auto}
+dialog{width:min(850px,96%);padding:22px;overflow:auto;color:inherit}
+dialog::backdrop{background:#0b223c80}
+summary{cursor:pointer;color:var(--teal)}
+@media(max-width:800px){#metrics{grid-template-columns:1fr 1fr;gap:8px}#metrics button{padding:11px}h1{width:100%;font-size:23px}.workspace{grid-template-columns:1fr}aside{display:flex;overflow:auto}aside button{width:auto}.editor{padding:14px}.tools{gap:8px}input{max-width:55vw}.bar{gap:8px}#state{font-size:11px}}
+select{font:inherit;border:1px solid #bdd6ce;border-radius:7px;padding:8px 11px;background:#e6f7f1;color:#006756}
+select.testMode{background:#fff0d6;color:#894d00;border-color:#e6c696}

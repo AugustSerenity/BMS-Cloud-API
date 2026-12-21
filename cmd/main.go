@@ -43,7 +43,7 @@ func run() error {
 	failures := make(chan error, 2)
 	go func() { failures <- api.Serve(apiLn) }()
 	go func() { failures <- debug.Serve(debugLn) }()
-	slog.Info("Стенд BMS запущен", "api", apiLn.Addr(), "debug", debugLn.Addr())
+	slog.Info("Стенд BMS запущен", "api", apiLn.Addr(), "ui", "http://"+debugLn.Addr().String()+"/")
 	select {
 	case <-ctx.Done():
 	case err = <-failures:

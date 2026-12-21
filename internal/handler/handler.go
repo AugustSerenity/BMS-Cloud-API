@@ -29,6 +29,9 @@ func reply(w http.ResponseWriter, code int, v any) {
 	}
 }
 func fail(w http.ResponseWriter, code int, reason string) {
+	if out, ok := w.(*response); ok {
+		out.reason = reason
+	}
 	reply(w, code, map[string]string{"error": reason})
 }
 
@@ -37,11 +40,12 @@ type API struct {
 	mux *http.ServeMux
 }
 
-func New(s *service.Service) http.Handler {
+func New(s *service.Service) http.Handler { return newAPI(s) }
+func newAPI(s *service.Service) *API {
 	a := &API{s, http.NewServeMux()}
 	a.mux.HandleFunc("POST /gateway", accept(s.Register))
 	a.mux.HandleFunc("GET /gateway/{sn}", a.get(cache.Gateways))
-	a.mux.HandleFunc("POST /device/{sn}", accept(s.Devices))
+	a.mux.HandleFunc("POST /device/{sn}", acceptDevices(s.Devices))
 	a.mux.HandleFunc("GET /device/{sn}", a.get(cache.Devices))
 	a.mux.HandleFunc("POST /realdata/{sn}", accept(s.Data))
 	a.mux.HandleFunc("POST /alarmdata/{sn}", accept(s.Alarms))
@@ -79,12 +83,51 @@ func (a *API) get(kind cache.Kind) http.HandlerFunc {
 	}
 }
 
+// На прошивке 4.5.6 встречается одиночный байт 0xBB в device[].desc.
+// Допускаем замену только в описаниях, сохраняя исходный пакет в журнале.
+func repairDescriptions(body []byte) []byte {
+	var packet struct {
+		Devices []struct {
+			Desc json.RawMessage `json:"desc"`
+		} `json:"device"`
+	}
+	if json.Unmarshal(body, &packet) != nil {
+		return body
+	}
+	// Сверяем число повреждённых байтов во всём пакете и в описаниях.
+	// Так исключаем подмену адресов, имён и неизвестных полей.
+	bad := len(body) - len(bytes.ToValidUTF8(body, nil))
+	for _, d := range packet.Devices {
+		if len(d.Desc) > 0 && d.Desc[0] == '"' && !utf8.Valid(d.Desc) {
+			bad -= len(d.Desc) - len(bytes.ToValidUTF8(d.Desc, nil))
+		}
+	}
+	if bad != 0 {
+		return body
+	}
+	return bytes.ToValidUTF8(body, []byte("�"))
+}
+
+func acceptDevices(store func(string, []byte) error) http.HandlerFunc {
+	return receive(store, repairDescriptions)
+}
+
 func accept(store func(string, []byte) error) http.HandlerFunc {
+	return receive(store, nil)
+}
+
+func receive(store func(string, []byte) error, repair func([]byte) []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/gateway" && !valid(w, r) {
 			return
 		}
 		body, err := io.ReadAll(r.Body)
+		if err == nil && repair != nil && !utf8.Valid(body) {
+			body = repair(body)
+			if utf8.Valid(body) {
+				slog.Warn("Исправлена кодировка device[].desc", "sn", r.PathValue("sn"))
+			}
+		}
 		if err != nil || !utf8.Valid(body) {
 			fail(w, 406, "invalid body")
 			return
@@ -113,17 +156,22 @@ func stub(code int) http.HandlerFunc {
 
 type response struct {
 	http.ResponseWriter
-	code int
+	code   int
+	reason string
 }
 
 func (w *response) WriteHeader(code int) { w.code = code; w.ResponseWriter.WriteHeader(code) }
 
 // Ограничиваем и исходный пакет, и результат распаковки.
 func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
-	w := &response{out, 200}
+	w := &response{ResponseWriter: out, code: 200}
 	rec := model.Request{At: time.Now(), Remote: r.RemoteAddr, Method: r.Method, Path: r.URL.EscapedPath(), ContentType: r.Header.Get("Content-Type"), Encoding: r.Header.Get("Content-Encoding")}
 	defer func() {
 		rec.Status = w.code
+		rec.Error = w.reason
+		if rec.Error == "" && w.code >= 400 {
+			rec.Error = http.StatusText(w.code)
+		}
 		rec.DurationMS = time.Since(rec.At).Milliseconds()
 		a.svc.Store.Record(rec)
 		slog.Info("Запрос BMS", "peer", rec.Remote, "method", rec.Method, "path", rec.Path, "status", rec.Status, "ms", rec.DurationMS)
@@ -165,6 +213,15 @@ func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 			fail(w, 406, "invalid deflate")
 			return
 		}
+		// Шлюз может включать завершающий NUL в сжатую строку JSON.
+		// Остальные байты и проверку структуры оставляем без изменений.
+		if len(raw) > 1 && raw[len(raw)-1] == 0 {
+			raw = raw[:len(raw)-1]
+			rec.TrailingNUL = true
+		}
+		rec.Decoded = string(raw[:min(len(raw), maxPreview)])
+		rec.DecodedTruncated = len(raw) > maxPreview
+
 	default:
 		fail(w, 415, "unsupported encoding")
 		return
@@ -180,10 +237,15 @@ func (a *API) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 // Debug подключается только к отдельному серверу на loopback.
 func Debug(c *cache.Cache) http.Handler {
 	mux := http.NewServeMux()
+	registerDebug(mux, c)
+	mountUI(mux, c)
+	return mux
+}
+
+func registerDebug(mux *http.ServeMux, c *cache.Cache) {
 	for _, kind := range []cache.Kind{cache.Gateways, cache.Devices, cache.RealData, cache.Alarms} {
 		mux.HandleFunc("GET /debug/"+string(kind), func(w http.ResponseWriter, r *http.Request) { reply(w, 200, c.Snapshot(kind)) })
 	}
 	mux.HandleFunc("GET /debug/requests", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, c.Requests()) })
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
-	return mux
 }

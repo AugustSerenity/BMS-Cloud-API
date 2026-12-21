@@ -3,7 +3,6 @@ package model
 import (
 	"encoding/json"
 	"errors"
-
 	"time"
 )
 
@@ -67,15 +66,19 @@ type Alarm struct {
 }
 
 type Request struct {
-	At          time.Time `json:"at"`
-	Remote      string    `json:"remote"`
-	Method      string    `json:"method"`
-	Path        string    `json:"path"`
-	ContentType string    `json:"content_type"`
-	Encoding    string    `json:"content_encoding"`
-	Status      int       `json:"status"`
-	DurationMS  int64     `json:"duration_ms"`
-	Body        string    `json:"body,omitempty"`
-	Base64      bool      `json:"base64,omitempty"`
-	Truncated   bool      `json:"truncated,omitempty"`
+	Decoded          string    `json:"decoded_body,omitempty"`
+	DecodedTruncated bool      `json:"decoded_truncated,omitempty"`
+	TrailingNUL      bool      `json:"trailing_nul,omitempty"`
+	At               time.Time `json:"at"`
+	Remote           string    `json:"remote"`
+	Method           string    `json:"method"`
+	Path             string    `json:"path"`
+	ContentType      string    `json:"content_type"`
+	Encoding         string    `json:"content_encoding"`
+	Status           int       `json:"status"`
+	DurationMS       int64     `json:"duration_ms"`
+	Body             string    `json:"body,omitempty"`
+	Base64           bool      `json:"base64,omitempty"`
+	Error            string    `json:"error,omitempty"`
+	Truncated        bool      `json:"truncated,omitempty"`
 }

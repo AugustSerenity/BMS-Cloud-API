@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BMS · Диагностика</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#52e1bd"/><path d="M5 19h6l4-10 6 18 4-10h6" fill="none" stroke="#102737" stroke-width="2.7" stroke-linejoin="round"/></svg>
+<strong>BMS <span>Cloud API</span></strong>
+<div class="spacer"></div><span id="state" role="status">Подключение…</span>
+</div></header>
+<main class="wrap">
+<div class="bar heading"><h1>Диагностика BMS</h1><select id="mode" aria-label="Источник данных"><option value="">Данные BMS</option><option value="/sandbox">Тестовый кеш</option></select><div class="spacer"></div><label><input id="auto" type="checkbox" checked> Каждые 5 с</label><button id="refresh">↻ Обновить</button></div>
+<div id="warning" role="alert" hidden></div>
+<div id="metrics"></div>
+<nav id="tabs" aria-label="Разделы"></nav>
+<section id="viewer">
+<div class="bar tools"><a id="raw" target="_blank" rel="noopener"></a><div class="spacer"></div>
+<label id="errors"><input id="onlyErrors" type="checkbox"> Только ошибки</label>
+<input id="search" type="search" placeholder="Поиск по таблице" aria-label="Поиск по таблице">
+<button id="json">JSON</button></div>
+<div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+<div id="empty" hidden></div>
+<div class="bar foot"><span id="count"></span><div class="spacer"></div><button id="prev">←</button><button id="next">→</button></div>
+</section>
+<section id="console" hidden>
+<div class="bar tools"><b>Проверка API</b><div class="spacer"></div><label>Серийный номер <input id="sn" value="TEST-GW-01" maxlength="36" list="known"></label><datalist id="known"></datalist></div>
+<div class="workspace"><aside id="methods"></aside>
+<div class="editor"><h2 id="operation"></h2>
+<code id="path"></code>
+<p id="hint"></p>
+<textarea id="body" aria-label="Тело запроса JSON" spellcheck="false"></textarea>
+<div class="bar"><button id="send" class="primary">Отправить</button><button id="sample">Пример</button><button id="live">Прочитать из BMS-кеша</button></div>
+<h3 id="resultTitle">Ответ</h3><pre id="result">Выберите метод и отправьте запрос.</pre>
+</div></div>
+</section>
+<footer>Данные хранятся в памяти до остановки сервера. Время журнала указано по часам браузера.</footer>
+</main>
+<dialog id="detail"><div class="bar"><b id="detailTitle"></b><div class="spacer"></div><button id="copy">Копировать</button><button id="close" aria-label="Закрыть">✕</button></div><p id="meta"></p><pre id="payload"></pre><details id="original"><summary>Исходная запись</summary><pre id="source"></pre></details></dialog>
+</body></html>
